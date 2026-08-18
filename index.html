@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KanbanOS – Gestor de Proyectos</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --bg:#0a0a0c;
+  --bg-texture: radial-gradient(circle at 20% 20%, rgba(230,57,70,0.06), transparent 40%),
+                radial-gradient(circle at 80% 70%, rgba(255,255,255,0.03), transparent 45%);
+  --panel:#131316;
+  --panel-2:#1a1a1e;
+  --border:#26262b;
+  --text:#f2f2f3;
+  --text-dim:#9a9aa2;
+  --text-faint:#5f5f68;
+  --red:#e63946;
+  --red-dim:#7a1f27;
+  --white:#ffffff;
+  --gray:#6b6b73;
+  --orange:#f4a259;
+  --green:#3fb27f;
+  --radius:14px;
+  --radius-sm:8px;
+  --shadow:0 10px 30px rgba(0,0,0,0.45);
+  --accent: var(--red);
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;}
+body{
+  background:var(--bg) var(--bg-texture);
+  color:var(--text);
+  font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+::-webkit-scrollbar{width:10px;height:10px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:#2a2a30;border-radius:10px;}
+::-webkit-scrollbar-thumb:hover{background:#3a3a42;}
+
+button{font-family:inherit;cursor:pointer;border:none;outline:none;}
+input,textarea,select{font-family:inherit;outline:none;}
+
+.hidden{display:none !important;}
+
+/* ---------- TOPBAR ---------- */
+.topbar{
+  position:sticky;top:0;z-index:50;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 28px;
+  background:rgba(10,10,12,0.85);
+  backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--border);
+}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:0.5px;font-size:18px;}
+.brand .dot{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 12px var(--red);}
+.brand small{color:var(--text-dim);font-weight:400;font-size:12px;margin-left:6px;}
+.clock{font-variant-numeric:tabular-nums;color:var(--text-dim);font-size:13px;display:flex;gap:8px;align-items:center;}
+.clock b{color:var(--text);font-weight:600;font-size:15px;}
+
+/* ---------- PROJECTS SCREEN ---------- */
+.view{padding:32px 40px 80px;max-width:1400px;margin:0 auto;}
+.view-header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:26px;flex-wrap:wrap;gap:14px;}
+.view-header h1{font-size:26px;font-weight:700;}
+.view-header p{color:var(--text-dim);font-size:13px;margin-top:4px;}
+.btn{
+  display:inline-flex;align-items:center;gap:8px;
+  background:var(--panel-2);color:var(--text);
+  border:1px solid var(--border);
+  padding:10px 16px;border-radius:var(--radius-sm);
+  font-size:13px;font-weight:600;
+  transition:all .15s ease;
+}
+.btn:hover{border-color:var(--accent);transform:translateY(-1px);}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff;}
+.btn.primary:hover{background:#ff4453;box-shadow:0 4px 18px rgba(230,57,70,0.4);}
+.btn.ghost{background:transparent;}
+.btn.danger{color:var(--red);}
+.btn.small{padding:6px 10px;font-size:12px;}
+.btn.icon{padding:8px;width:34px;height:34px;justify-content:center;}
+
+.projects-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
+  gap:18px;
+}
+.project-card{
+  background:linear-gradient(180deg,var(--panel),var(--panel-2));
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:20px;
+  position:relative;
+  cursor:pointer;
+  transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  overflow:hidden;
+}
+.project-card::before{
+  content:"";position:absolute;top:0;left:0;right:0;height:3px;
+  background:var(--card-color, var(--red));
+}
+.project-card:hover{transform:translateY(-4px);box-shadow:var(--shadow);border-color:var(--card-color,var(--red));}
+.project-card h3{font-size:17px;font-weight:700;margin-bottom:4px;padding-right:60px;}
+.project-card .sub{color:var(--text-dim);font-size:12.5px;margin-bottom:16px;line-height:1.4;}
+.project-actions{position:absolute;top:16px;right:14px;display:flex;gap:6px;}
+.project-actions button{
+  background:rgba(255,255,255,0.05);border:1px solid var(--border);
+  width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;
+  color:var(--text-dim);font-size:13px;
+}
+.project-actions button:hover{color:var(--text);border-color:var(--card-color,var(--red));}
+.project-meta{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px;}
+.meta-chip{font-size:11px;color:var(--text-dim);background:rgba(255,255,255,0.04);padding:4px 9px;border-radius:20px;border:1px solid var(--border);}
+.progress-track{height:7px;background:#232327;border-radius:20px;overflow:hidden;}
+.progress-fill{height:100%;border-radius:20px;background:var(--card-color,var(--red));transition:width .4s ease;}
+.progress-label{display:flex;justify-content:space-between;font-size:11px;color:var(--text-dim);margin-top:6px;}
+.new-project-card{
+  border:1.5px dashed var(--border);border-radius:var(--radius);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  color:var(--text-dim);min-height:170px;cursor:pointer;transition:all .15s ease;
+}
+.new-project-card:hover{border-color:var(--red);color:var(--red);background:rgba(230,57,70,0.04);}
+.new-project-card .plus{font-size:26px;}
+
+/* ---------- BOARD ---------- */
+.board-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;flex-wrap:wrap;gap:12px;}
+.board-title-row{display:flex;align-items:center;gap:12px;}
+.back-btn{color:var(--text-dim);font-size:13px;display:flex;align-items:center;gap:6px;}
+.back-btn:hover{color:var(--text);}
+.board-title-row h1{font-size:22px;font-weight:700;}
+.board-title-row .badge{font-size:11px;background:var(--panel-2);border:1px solid var(--border);padding:3px 9px;border-radius:20px;color:var(--text-dim);}
+
+.toolbar{
+  display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-sm);
+  padding:10px 12px;margin-bottom:18px;
+}
+.toolbar input[type=text]{
+  background:var(--panel-2);border:1px solid var(--border);color:var(--text);
+  padding:8px 12px;border-radius:7px;font-size:13px;min-width:200px;flex:1;
+}
+.toolbar select{
+  background:var(--panel-2);border:1px solid var(--border);color:var(--text);
+  padding:8px 12px;border-radius:7px;font-size:13px;
+}
+.toolbar .spacer{flex:1;}
+
+/* stats */
+.stats-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px;}
+.stat-card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px 16px;}
+.stat-card .num{font-size:22px;font-weight:800;}
+.stat-card .lbl{font-size:11px;color:var(--text-dim);margin-top:2px;text-transform:uppercase;letter-spacing:0.5px;}
+.stat-card.todo .num{color:var(--gray);}
+.stat-card.progress .num{color:var(--accent);}
+.stat-card.review .num{color:var(--orange);}
+.stat-card.done .num{color:var(--green);}
+.stat-card.global{grid-column:span 1;}
+.stat-card.global .progress-track{margin-top:10px;}
+
+/* board columns */
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-items:start;}
+@media (max-width:1100px){.board{grid-template-columns:repeat(2,1fr);}}
+@media (max-width:640px){.board{grid-template-columns:1fr;}}
+
+.column{
+  background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+  padding:14px;min-height:200px;transition:background .15s ease,border-color .15s ease;
+}
+.column.dragover{border-color:var(--col-color);background:rgba(255,255,255,0.02);}
+.column-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+.column-title{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;letter-spacing:0.3px;text-transform:uppercase;}
+.column-dot{width:9px;height:9px;border-radius:50%;background:var(--col-color);}
+.column-count{background:var(--panel-2);border:1px solid var(--border);font-size:11px;padding:2px 8px;border-radius:20px;color:var(--text-dim);}
+.column-progress{font-size:11px;color:var(--text-dim);margin-bottom:10px;}
+.column-progress-track{height:4px;background:#232327;border-radius:10px;overflow:hidden;margin-bottom:12px;}
+.column-progress-fill{height:100%;background:var(--col-color);}
+.add-card-btn{
+  width:100%;background:transparent;border:1.3px dashed var(--border);color:var(--text-dim);
+  padding:9px;border-radius:9px;font-size:12.5px;margin-top:6px;transition:all .15s ease;
+}
+.add-card-btn:hover{border-color:var(--col-color);color:var(--text);}
+
+.card{
+  background:var(--panel-2);border:1px solid var(--border);border-radius:11px;
+  padding:13px;margin-bottom:10px;cursor:grab;transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease;
+  border-left:3px solid var(--col-color);
+}
+.card:hover{border-color:var(--col-color);box-shadow:0 6px 18px rgba(0,0,0,0.4);transform:translateY(-2px);}
+.card.dragging{opacity:0.4;}
+.card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px;}
+.card-code{font-size:10.5px;color:var(--text-faint);font-weight:700;letter-spacing:0.4px;}
+.card-title{font-size:13.5px;font-weight:600;line-height:1.3;margin-bottom:6px;}
+.card-desc{font-size:11.5px;color:var(--text-dim);line-height:1.4;margin-bottom:10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.card-tags{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;}
+.tag{font-size:10px;padding:2px 8px;border-radius:20px;background:rgba(230,57,70,0.12);color:#ff8790;border:1px solid rgba(230,57,70,0.25);}
+.card-meta-row{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;color:var(--text-dim);margin-bottom:8px;}
+.card-avatars{display:flex;gap:-4px;}
+.avatar{
+  width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;font-size:9px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;border:2px solid var(--panel-2);margin-left:-6px;
+}
+.avatar:first-child{margin-left:0;}
+.card-progress-track{height:5px;background:#232327;border-radius:10px;overflow:hidden;}
+.card-progress-fill{height:100%;background:var(--col-color);}
+.card-progress-label{font-size:10px;color:var(--text-faint);margin-top:4px;text-align:right;}
+.empty-col{color:var(--text-faint);font-size:12px;text-align:center;padding:20px 6px;}
+
+/* ---------- MODAL ---------- */
+.overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,0.65);backdrop-filter:blur(3px);
+  display:flex;align-items:center;justify-content:center;z-index:200;padding:20px;
+  animation:fadeIn .15s ease;
+}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.modal{
+  background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+  width:100%;max-width:560px;max-height:88vh;overflow-y:auto;
+  box-shadow:0 20px 60px rgba(0,0,0,0.6);
+  animation:slideUp .18s ease;
+}
+@keyframes slideUp{from{transform:translateY(14px);opacity:0}to{transform:translateY(0);opacity:1}}
+.modal-header{display:flex;justify-content:space-between;align-items:flex-start;padding:20px 22px 14px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--panel);z-index:2;}
+.modal-header h2{font-size:17px;font-weight:700;margin-bottom:4px;}
+.modal-header .code{font-size:11px;color:var(--text-faint);font-weight:700;}
+.modal-close{background:var(--panel-2);border:1px solid var(--border);width:30px;height:30px;border-radius:8px;color:var(--text-dim);font-size:15px;}
+.modal-close:hover{color:var(--red);border-color:var(--red);}
+.modal-body{padding:18px 22px 22px;}
+.field-label{font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.5px;font-weight:700;margin:16px 0 7px;}
+.field-label:first-child{margin-top:0;}
+.modal-body p.value{font-size:13.5px;color:var(--text);line-height:1.5;}
+.status-select-row{display:flex;gap:8px;flex-wrap:wrap;}
+.status-pill{
+  padding:8px 13px;border-radius:20px;font-size:12px;border:1px solid var(--border);background:var(--panel-2);color:var(--text-dim);font-weight:600;
+}
+.status-pill.active{color:#fff;border-color:transparent;}
+.status-pill[data-status=todo].active{background:var(--gray);}
+.status-pill[data-status=progress].active{background:var(--accent);}
+.status-pill[data-status=review].active{background:var(--orange);color:#241a0a;}
+.status-pill[data-status=done].active{background:var(--green);}
+.checklist-item{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);}
+.checklist-item:last-child{border-bottom:none;}
+.checklist-item input[type=checkbox]{width:17px;height:17px;accent-color:var(--red);cursor:pointer;flex-shrink:0;}
+.checklist-item span{font-size:13px;flex:1;}
+.checklist-item.done span{color:var(--text-faint);text-decoration:line-through;}
+.modal-progress-wrap{margin-top:8px;}
+.modal-footer{display:flex;justify-content:space-between;gap:10px;padding:16px 22px;border-top:1px solid var(--border);position:sticky;bottom:0;background:var(--panel);}
+
+/* form */
+.form-group{margin-bottom:14px;}
+.form-group label{display:block;font-size:11.5px;color:var(--text-dim);margin-bottom:6px;font-weight:600;text-transform:uppercase;letter-spacing:0.4px;}
+.form-group input[type=text], .form-group textarea, .form-group select{
+  width:100%;background:var(--panel-2);border:1px solid var(--border);color:var(--text);
+  padding:10px 12px;border-radius:8px;font-size:13.5px;
+}
+.form-group textarea{resize:vertical;min-height:70px;}
+.form-group input:focus, .form-group textarea:focus, .form-group select:focus{border-color:var(--accent);}
+.form-row{display:flex;gap:12px;}
+.form-row .form-group{flex:1;}
+.color-swatches{display:flex;gap:8px;}
+.swatch{width:28px;height:28px;border-radius:8px;border:2px solid transparent;cursor:pointer;}
+.swatch.selected{border-color:#fff;transform:scale(1.1);}
+
+/* ---------- ACTIVITY PANEL ---------- */
+.activity-toggle{
+  position:fixed;bottom:24px;right:24px;z-index:80;
+  background:var(--red);color:#fff;width:52px;height:52px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;font-size:19px;
+  box-shadow:0 8px 24px rgba(230,57,70,0.45);
+}
+.activity-toggle:hover{transform:scale(1.06);}
+.activity-panel{
+  position:fixed;top:0;right:0;height:100vh;width:340px;max-width:88vw;
+  background:var(--panel);border-left:1px solid var(--border);z-index:150;
+  transform:translateX(100%);transition:transform .22s ease;
+  display:flex;flex-direction:column;box-shadow:-10px 0 30px rgba(0,0,0,0.4);
+}
+.activity-panel.open{transform:translateX(0);}
+.activity-head{padding:18px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;}
+.activity-head h3{font-size:15px;font-weight:700;}
+.activity-list{flex:1;overflow-y:auto;padding:10px 16px;}
+.activity-item{padding:11px 0;border-bottom:1px solid var(--border);font-size:12.5px;}
+.activity-item .act-title{color:var(--text);margin-bottom:3px;}
+.activity-item .act-time{color:var(--text-faint);font-size:10.5px;}
+.activity-item .act-icon{display:inline-block;margin-right:6px;}
+
+/* indicators panel */
+.indicators-panel{margin-top:26px;}
+.ind-table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius);}
+table.ind-table{width:100%;border-collapse:collapse;font-size:12.5px;}
+table.ind-table th{background:var(--panel-2);text-align:left;padding:11px 14px;color:var(--text-dim);font-weight:700;text-transform:uppercase;font-size:10.5px;letter-spacing:0.4px;border-bottom:1px solid var(--border);}
+table.ind-table td{padding:11px 14px;border-bottom:1px solid var(--border);vertical-align:top;}
+table.ind-table tr:last-child td{border-bottom:none;}
+table.ind-table tr:hover td{background:rgba(255,255,255,0.02);}
+.meta-badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px;background:rgba(63,178,127,0.12);color:#5fd39a;border:1px solid rgba(63,178,127,0.3);white-space:nowrap;}
+
+.section-heading{font-size:15px;font-weight:700;margin:34px 0 12px;display:flex;align-items:center;gap:8px;}
+.section-heading .accent-bar{width:4px;height:16px;background:var(--red);border-radius:3px;}
+
+.empty-state{text-align:center;padding:60px 20px;color:var(--text-dim);}
+
+@media (max-width:640px){
+  .view{padding:20px 16px 70px;}
+  .topbar{padding:12px 16px;}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand"><span class="dot"></span>KanbanOS <small>Gestor de Proyectos</small></div>
+  <div class="clock"><b id="clockTime">--:--:--</b><span id="clockDate">-- -- ----</span></div>
+</div>
+
+<!-- ================= PROJECTS VIEW ================= -->
+<div id="projectsView" class="view">
+  <div class="view-header">
+    <div>
+      <h1>Mis proyectos</h1>
+      <p>Selecciona un proyecto para abrir su tablero, o crea uno nuevo.</p>
+    </div>
+    <button class="btn primary" onclick="openProjectForm()">+ Nuevo proyecto</button>
+  </div>
+  <div id="projectsGrid" class="projects-grid"></div>
+</div>
+
+<!-- ================= BOARD VIEW ================= -->
+<div id="boardView" class="view hidden">
+  <div class="board-header">
+    <div class="board-title-row">
+      <button class="back-btn" onclick="goToProjects()">← Proyectos</button>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      <button class="btn" onclick="toggleIndicators()">📊 Indicadores del proyecto</button>
+      <button class="btn" onclick="exportExcel()">⬇ Exportar XLS</button>
+    </div>
+  </div>
+  <div class="board-title-row" style="margin-bottom:4px;">
+    <h1 id="boardProjectName">Proyecto</h1>
+    <span class="badge" id="boardProjectSub"></span>
+  </div>
+  <p style="color:var(--text-dim);font-size:12.5px;margin-bottom:18px;" id="boardProjectSubtitle"></p>
+
+  <div class="stats-row" id="statsRow"></div>
+
+  <div class="toolbar">
+    <input type="text" id="searchInput" placeholder="Buscar por título o código..." oninput="renderBoard()">
+    <select id="sprintFilter" onchange="renderBoard()"></select>
+    <div class="spacer"></div>
+    <button class="btn small" onclick="resetFilters()">Ver todos los sprints</button>
+  </div>
+
+  <div class="board" id="boardColumns"></div>
+
+  <div id="indicatorsPanel" class="indicators-panel hidden">
+    <div class="section-heading"><span class="accent-bar"></span>Indicadores de desempeño del proyecto</div>
+    <div class="ind-table-wrap">
+      <table class="ind-table">
+        <thead><tr><th>Área</th><th>Indicador</th><th>Fórmula</th><th>Meta</th><th>Responsable</th></tr></thead>
+        <tbody id="indTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Activity toggle + panel -->
+<button class="activity-toggle" onclick="toggleActivity()" title="Historial de actividad">🕘</button>
+<div id="activityPanel" class="activity-panel">
+  <div class="activity-head">
+    <h3>Actividad reciente</h3>
+    <button class="modal-close" onclick="toggleActivity()">✕</button>
+  </div>
+  <div class="activity-list" id="activityList"></div>
+</div>
+
+<!-- ================= TASK MODAL ================= -->
+<div id="taskModalOverlay" class="overlay hidden" onclick="closeModalOnOverlay(event,'taskModalOverlay')">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div>
+        <div class="code" id="modalCode">COD-000</div>
+        <h2 id="modalTitle">Título de la tarjeta</h2>
+      </div>
+      <button class="modal-close" onclick="closeModal('taskModalOverlay')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field-label">Descripción</div>
+      <p class="value" id="modalDesc"></p>
+
+      <div class="field-label">Historia de usuario / referencia</div>
+      <p class="value" id="modalStory"></p>
+
+      <div class="form-row">
+        <div>
+          <div class="field-label">Sprint</div>
+          <p class="value" id="modalSprint"></p>
+        </div>
+        <div>
+          <div class="field-label">Responsable(s)</div>
+          <p class="value" id="modalResp"></p>
+        </div>
+      </div>
+
+      <div class="field-label">Etiquetas</div>
+      <div class="card-tags" id="modalTags"></div>
+
+      <div class="field-label">Estado</div>
+      <div class="status-select-row" id="modalStatusRow"></div>
+
+      <div class="field-label">Progreso</div>
+      <div class="modal-progress-wrap">
+        <div class="progress-track"><div class="progress-fill" id="modalProgressFill" style="width:0%"></div></div>
+        <div class="progress-label"><span id="modalProgressText">0%</span><span id="modalChecklistCount"></span></div>
+      </div>
+
+      <div class="field-label">Checklist de subtareas</div>
+      <div id="modalChecklist"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn danger" onclick="deleteCurrentTask()">🗑 Eliminar tarjeta</button>
+      <button class="btn primary" onclick="closeModal('taskModalOverlay')">Listo</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= NEW/EDIT TASK MODAL ================= -->
+<div id="taskFormOverlay" class="overlay hidden" onclick="closeModalOnOverlay(event,'taskFormOverlay')">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div><h2 id="taskFormTitle">Añadir tarjeta</h2></div>
+      <button class="modal-close" onclick="closeModal('taskFormOverlay')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group"><label>Título</label><input type="text" id="ftTitle" placeholder="Ej: Cumplimiento del cronograma"></div>
+      <div class="form-group"><label>Descripción</label><textarea id="ftDesc" placeholder="Describe el objetivo de esta tarea..."></textarea></div>
+      <div class="form-row">
+        <div class="form-group"><label>Sprint</label><input type="text" id="ftSprint" placeholder="Ej: Sprint 2 - Ejecución"></div>
+        <div class="form-group"><label>Etiqueta / área</label><input type="text" id="ftTag" placeholder="Ej: Cronograma"></div>
+      </div>
+      <div class="form-group"><label>Responsable(s) — separados por coma</label><input type="text" id="ftResp" placeholder="Ej: Gerente del Proyecto"></div>
+      <div class="form-group"><label>Historia de usuario / referencia</label><input type="text" id="ftStory" placeholder="Ej: Indicador 3 - Tabla 1"></div>
+      <div class="form-group"><label>Checklist (una subtarea por línea)</label><textarea id="ftChecklist" placeholder="Registrar avance semanal&#10;Comparar actividades ejecutadas vs programadas"></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn ghost" onclick="closeModal('taskFormOverlay')">Cancelar</button>
+      <button class="btn primary" onclick="saveTaskForm()">Guardar tarjeta</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= PROJECT FORM MODAL ================= -->
+<div id="projectFormOverlay" class="overlay hidden" onclick="closeModalOnOverlay(event,'projectFormOverlay')">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div><h2 id="projectFormTitle">Nuevo proyecto</h2></div>
+      <button class="modal-close" onclick="closeModal('projectFormOverlay')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group"><label>Nombre del proyecto</label><input type="text" id="pfName" placeholder="Ej: Optimización de Procesos"></div>
+      <div class="form-group"><label>Subtítulo</label><input type="text" id="pfSub" placeholder="Ej: Área de Operaciones"></div>
+      <div class="form-group"><label>Miembros — separados por coma</label><input type="text" id="pfMembers" placeholder="Ej: Gerente del Proyecto, Analista de Procesos"></div>
+      <div class="form-group">
+        <label>Color de acento</label>
+        <div class="color-swatches" id="colorSwatches"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn ghost" onclick="closeModal('projectFormOverlay')">Cancelar</button>
+      <button class="btn primary" onclick="saveProjectForm()">Guardar proyecto</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   KANBANOS – GESTOR DE PROYECTOS
+   Adaptado al proyecto real: "Optimización y Estandarización
+   de Procedimientos Operativos" (indicadores + RACI del usuario)
+   ============================================================ */
+
+const STORAGE_KEY = 'kanbanos_data_v2';
+const COLORS = ['#e63946','#f4a259','#3fb27f','#4d8dfa','#b565f0','#ffffff'];
+const COLUMN_DEFS = [
+  {key:'todo', label:'Por hacer', color:'var(--gray)'},
+  {key:'progress', label:'En progreso', color:'var(--accent)'},
+  {key:'review', label:'En revisión', color:'var(--orange)'},
+  {key:'done', label:'Hecho', color:'var(--green)'}
+];
+
+// Tabla 1 de indicadores (extraída del documento del usuario)
+const INDICATORS_TABLE = [
+  {area:'Alcance', indicador:'Cumplimiento de entregables', formula:'(Entregables completados / Entregables planificados) × 100', meta:'≥ 95%', resp:'Gerente del Proyecto'},
+  {area:'Cronograma', indicador:'Avance del cronograma', formula:'(Actividades ejecutadas / Actividades programadas) × 100', meta:'≥ 90%', resp:'Gerente del Proyecto'},
+  {area:'Costos', indicador:'Desviación presupuestal', formula:'((Costo real − Costo planificado) / Costo planificado) × 100', meta:'≤ 10%', resp:'Gerente del Proyecto'},
+  {area:'Calidad', indicador:'Entregables aprobados en primera revisión', formula:'(Entregables aprobados / Entregables evaluados) × 100', meta:'≥ 90%', resp:'Líder de Capacitación'},
+  {area:'Riesgos', indicador:'Riesgos mitigados oportunamente', formula:'(Riesgos tratados / Riesgos identificados) × 100', meta:'≥ 85%', resp:'Equipo Técnico'},
+  {area:'Comunicaciones', indicador:'Cumplimiento de informes programados', formula:'(Informes emitidos / Informes planificados) × 100', meta:'100%', resp:'Gerente del Proyecto'},
+  {area:'Interesados', indicador:'Nivel de satisfacción de interesados', formula:'Promedio de encuestas de satisfacción', meta:'≥ 4.5/5', resp:'Gerente del Proyecto'},
+];
+
+function uid(prefix){ return prefix + '-' + Math.random().toString(36).slice(2,8); }
+function nowStr(){ return new Date().toLocaleString('es-CO',{dateStyle:'short',timeStyle:'short'}); }
+
+function seedData(){
+  const taskDefs = [
+    {code:'IND-01', title:'Cumplimiento de requisitos y alcance', sprint:'Sprint 1 - Planeación', tag:'Alcance', resp:['Gerente del Proyecto'],
+     desc:'Verificar que los requisitos definidos para el proyecto sean documentados y aprobados dentro de los tiempos establecidos.',
+     story:'Indicador 1 — Tabla 1: Alcance',
+     checklist:['Elaborar acta de requisitos con los interesados','Validar el alcance con el patrocinador','Aprobar el documento de alcance','Verificar cumplimiento de la meta ≥ 95% de entregables completados'],
+     status:'done'},
+    {code:'IND-02', title:'Avance en la estandarización de procedimientos', sprint:'Sprint 2 - Ejecución', tag:'Alcance', resp:['Analista de Procesos'],
+     desc:'Medir el porcentaje de procedimientos operativos diseñados y documentados respecto a los planificados.',
+     story:'Indicador 2 — entregable principal del proyecto',
+     checklist:['Levantar los procedimientos operativos actuales','Diseñar los nuevos procedimientos estandarizados','Documentar los procedimientos en el manual formal','Validar los procedimientos con el equipo de procesos'],
+     status:'progress'},
+    {code:'IND-03', title:'Cumplimiento del cronograma de implementación', sprint:'Sprint 2 - Ejecución', tag:'Cronograma', resp:['Gerente del Proyecto'],
+     desc:'Controlar el avance de las actividades programadas para la puesta en marcha de los nuevos procedimientos.',
+     story:'Indicador 3 — Tabla 1: Cronograma',
+     checklist:['Definir las actividades del cronograma de implementación','Registrar el avance semanal de actividades','Comparar actividades ejecutadas vs. programadas','Aplicar acciones correctivas ante retrasos (meta ≥ 90%)'],
+     status:'progress'},
+    {code:'IND-04', title:'Desviación presupuestal', sprint:'Sprint 3 - Control', tag:'Costos', resp:['Gerente del Proyecto'],
+     desc:'Controlar que el costo real de ejecución del proyecto se mantenga dentro del margen aceptable frente al costo planificado.',
+     story:'Indicador — Tabla 1: Costos',
+     checklist:['Registrar el costo real de cada entregable','Comparar costo real vs. costo planificado','Calcular la desviación presupuestal (meta ≤ 10%)','Reportar desviaciones significativas al Gerente del Proyecto'],
+     status:'todo'},
+    {code:'IND-05', title:'Efectividad de la capacitación del personal', sprint:'Sprint 3 - Control', tag:'Calidad', resp:['Líder de Capacitación'],
+     desc:'Evaluar el grado de preparación de los usuarios para aplicar los nuevos procedimientos operativos.',
+     story:'Indicador 4 — Tabla 1: Calidad',
+     checklist:['Diseñar el plan de capacitación para usuarios','Ejecutar las sesiones de capacitación','Evaluar el nivel de conocimiento adquirido','Documentar los resultados de la evaluación (meta ≥ 90%)'],
+     status:'review'},
+    {code:'IND-06', title:'Éxito de la implementación piloto', sprint:'Sprint 4 - Riesgos y Comunicaciones', tag:'Riesgos', resp:['Equipo Técnico'],
+     desc:'Medir la efectividad de la prueba piloto antes de la implementación definitiva de los procedimientos.',
+     story:'Indicador 5 — Tabla 1: Riesgos',
+     checklist:['Definir el alcance de la prueba piloto','Ejecutar la implementación piloto en el área seleccionada','Identificar fallas operativas y riesgos','Documentar lecciones aprendidas (meta ≥ 85% riesgos mitigados)'],
+     status:'todo'},
+    {code:'IND-07', title:'Cumplimiento de informes de seguimiento', sprint:'Sprint 4 - Riesgos y Comunicaciones', tag:'Comunicaciones', resp:['Gerente del Proyecto'],
+     desc:'Verificar la entrega oportuna de los reportes de avance del proyecto al patrocinador y demás interesados.',
+     story:'Indicador 6 — Tabla 1: Comunicaciones',
+     checklist:['Elaborar informes de avance periódicos','Enviar informes al patrocinador e interesados','Verificar cumplimiento del 100% de informes planificados','Archivar evidencia de envío'],
+     status:'progress'},
+    {code:'IND-08', title:'Nivel de satisfacción de los usuarios finales', sprint:'Sprint 5 - Cierre', tag:'Interesados', resp:['Gerente del Proyecto'],
+     desc:'Medir la percepción de los usuarios respecto a la utilidad y facilidad de aplicación de los procedimientos estandarizados.',
+     story:'Indicador 7 — Tabla 1: Interesados',
+     checklist:['Diseñar la encuesta de satisfacción','Aplicar la encuesta a los usuarios finales','Calcular el promedio de satisfacción (meta ≥ 4.5/5)','Reportar resultados al equipo del proyecto'],
+     status:'todo'},
+  ];
+
+  const tasks = taskDefs.map(t=>{
+    const checklist = t.checklist.map(text=>({id:uid('chk'), text, done: t.status==='done'}));
+    if(t.status==='review'){ checklist.forEach((c,i)=>{ if(i<checklist.length-1) c.done = true; }); }
+    if(t.status==='progress'){ checklist.forEach((c,i)=>{ if(i===0) c.done = true; }); }
+    return {
+      id: uid('task'), code:t.code, title:t.title, description:t.desc, sprint:t.sprint,
+      story:t.story, responsables:t.resp, tags:[t.tag], checklist, status:t.status
+    };
+  });
+
+  const activity = tasks.map(t=>({id:uid('act'), icon:'✚', text:`Se creó la tarjeta "${t.title}" (${t.code})`, time:nowStr()}));
+
+  return {
+    projects:[{
+      id: uid('proj'),
+      name:'Optimización y Estandarización de Procedimientos Operativos',
+      subtitle:'Proyecto de mejora de procesos operativos — seguimiento y control (UNIMINUTO)',
+      color:'#e63946',
+      members:['Gerente del Proyecto','Analista de Procesos','Líder de Capacitación','Equipo Técnico'],
+      tasks, activity
+    }]
+  };
+}
+
+let DATA = loadData();
+let currentProjectId = null;
+let currentTaskId = null;
+let editingTaskId = null;
+let editingProjectId = null;
+let selectedColor = COLORS[0];
+
+function loadData(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw) return JSON.parse(raw);
+  }catch(e){ console.error('Error leyendo localStorage', e); }
+  const seeded = seedData();
+  persist(seeded);
+  return seeded;
+}
+function persist(data){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+  catch(e){ console.error('No se pudo guardar en localStorage', e); }
+}
+function save(){ persist(DATA); }
+
+function getProject(id){ return DATA.projects.find(p=>p.id===id); }
+function currentProject(){ return getProject(currentProjectId); }
+function getTask(taskId){ return currentProject().tasks.find(t=>t.id===taskId); }
+
+function logActivity(project, icon, text){
+  project.activity.unshift({id:uid('act'), icon, text, time:nowStr()});
+  project.activity = project.activity.slice(0,60);
+}
+
+/* ---------------- CLOCK ---------------- */
+function tickClock(){
+  const d = new Date();
+  document.getElementById('clockTime').textContent = d.toLocaleTimeString('es-CO',{hour12:false});
+  document.getElementById('clockDate').textContent = d.toLocaleDateString('es-CO',{weekday:'short',day:'2-digit',month:'short',year:'numeric'});
+}
+setInterval(tickClock,1000); tickClock();
+
+/* ---------------- PROJECTS VIEW ---------------- */
+function renderProjects(){
+  const grid = document.getElementById('projectsGrid');
+  grid.innerHTML='';
+  DATA.projects.forEach(p=>{
+    const total = p.tasks.length;
+    const done = p.tasks.filter(t=>t.status==='done').length;
+    const pct = total ? Math.round(done/total*100) : 0;
+    const sprints = new Set(p.tasks.map(t=>t.sprint)).size;
+    const card = document.createElement('div');
+    card.className='project-card';
+    card.style.setProperty('--card-color', p.color);
+    card.onclick = ()=>openProject(p.id);
+    card.innerHTML = `
+      <div class="project-actions">
+        <button title="Editar" onclick="event.stopPropagation(); openProjectForm('${p.id}')">✎</button>
+        <button title="Eliminar" onclick="event.stopPropagation(); deleteProject('${p.id}')">🗑</button>
+      </div>
+      <h3>${escapeHtml(p.name)}</h3>
+      <div class="sub">${escapeHtml(p.subtitle||'')}</div>
+      <div class="project-meta">
+        <span class="meta-chip">${total} tareas</span>
+        <span class="meta-chip">${p.members.length} miembros</span>
+        <span class="meta-chip">${sprints} sprints</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+      <div class="progress-label"><span>Avance</span><span>${pct}%</span></div>
+    `;
+    grid.appendChild(card);
+  });
+  const addCard = document.createElement('div');
+  addCard.className='new-project-card';
+  addCard.onclick = ()=>openProjectForm();
+  addCard.innerHTML = `<span class="plus">+</span><span>Crear nuevo proyecto</span>`;
+  grid.appendChild(addCard);
+}
+
+function escapeHtml(str){
+  const d = document.createElement('div'); d.textContent = str||''; return d.innerHTML;
+}
+
+function goToProjects(){
+  currentProjectId = null;
+  document.getElementById('boardView').classList.add('hidden');
+  document.getElementById('projectsView').classList.remove('hidden');
+  document.getElementById('activityPanel').classList.remove('open');
+  renderProjects();
+}
+
+function openProject(id){
+  currentProjectId = id;
+  document.getElementById('projectsView').classList.add('hidden');
+  document.getElementById('boardView').classList.remove('hidden');
+  const p = getProject(id);
+  document.getElementById('boardProjectName').textContent = p.name;
+  document.getElementById('boardProjectSub').textContent = p.color;
+  document.getElementById('boardProjectSub').style.background = p.color+'22';
+  document.getElementById('boardProjectSub').style.color = p.color;
+  document.getElementById('boardProjectSubtitle').textContent = p.subtitle||'';
+  document.documentElement.style.setProperty('--accent', p.color);
+  populateSprintFilter();
+  renderBoard();
+  renderActivity();
+  document.getElementById('indicatorsPanel').classList.add('hidden');
+}
+
+/* ---------------- PROJECT FORM ---------------- */
+function openProjectForm(id){
+  editingProjectId = id || null;
+  const overlay = document.getElementById('projectFormOverlay');
+  document.getElementById('projectFormTitle').textContent = id ? 'Editar proyecto' : 'Nuevo proyecto';
+  const swatchWrap = document.getElementById('colorSwatches');
+  swatchWrap.innerHTML='';
+  selectedColor = COLORS[0];
+  if(id){
+    const p = getProject(id);
+    document.getElementById('pfName').value = p.name;
+    document.getElementById('pfSub').value = p.subtitle||'';
+    document.getElementById('pfMembers').value = p.members.join(', ');
+    selectedColor = p.color;
+  } else {
+    document.getElementById('pfName').value='';
+    document.getElementById('pfSub').value='';
+    document.getElementById('pfMembers').value='';
+  }
+  COLORS.forEach(c=>{
+    const sw = document.createElement('div');
+    sw.className = 'swatch'+(c===selectedColor?' selected':'');
+    sw.style.background = c;
+    sw.onclick = ()=>{ selectedColor=c; [...swatchWrap.children].forEach(s=>s.classList.remove('selected')); sw.classList.add('selected'); };
+    swatchWrap.appendChild(sw);
+  });
+  overlay.classList.remove('hidden');
+}
+
+function saveProjectForm(){
+  const name = document.getElementById('pfName').value.trim();
+  if(!name){ alert('El nombre del proyecto es obligatorio.'); return; }
+  const subtitle = document.getElementById('pfSub').value.trim();
+  const members = document.getElementById('pfMembers').value.split(',').map(s=>s.trim()).filter(Boolean);
+  if(editingProjectId){
+    const p = getProject(editingProjectId);
+    p.name=name; p.subtitle=subtitle; p.members=members.length?members:p.members; p.color=selectedColor;
+  } else {
+    DATA.projects.push({id:uid('proj'), name, subtitle, color:selectedColor, members: members.length?members:['Responsable'], tasks:[], activity:[]});
+  }
+  save();
+  closeModal('projectFormOverlay');
+  renderProjects();
+}
+
+function deleteProject(id){
+  if(!confirm('¿Eliminar este proyecto y todas sus tarjetas?')) return;
+  DATA.projects = DATA.projects.filter(p=>p.id!==id);
+  save();
+  renderProjects();
+}
+
+/* ---------------- BOARD RENDER ---------------- */
+function populateSprintFilter(){
+  const p = currentProject();
+  const sel = document.getElementById('sprintFilter');
+  const sprints = [...new Set(p.tasks.map(t=>t.sprint))];
+  sel.innerHTML = `<option value="">Todos los sprints</option>` + sprints.map(s=>`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+}
+function resetFilters(){
+  document.getElementById('searchInput').value='';
+  document.getElementById('sprintFilter').value='';
+  renderBoard();
+}
+
+function filteredTasks(){
+  const p = currentProject();
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const sprint = document.getElementById('sprintFilter').value;
+  return p.tasks.filter(t=>{
+    const matchQ = !q || t.title.toLowerCase().includes(q) || t.code.toLowerCase().includes(q);
+    const matchSprint = !sprint || t.sprint===sprint;
+    return matchQ && matchSprint;
+  });
+}
+
+function checklistProgress(task){
+  if(!task.checklist.length) return task.status==='done'?100:0;
+  const done = task.checklist.filter(c=>c.done).length;
+  return Math.round(done/task.checklist.length*100);
+}
+
+function renderStats(){
+  const p = currentProject();
+  const all = p.tasks;
+  const counts = {todo:0,progress:0,review:0,done:0};
+  all.forEach(t=>counts[t.status]++);
+  const globalPct = all.length ? Math.round(all.reduce((s,t)=>s+checklistProgress(t),0)/all.length) : 0;
+  const wrap = document.getElementById('statsRow');
+  wrap.innerHTML = `
+    <div class="stat-card todo"><div class="num">${counts.todo}</div><div class="lbl">Por hacer</div></div>
+    <div class="stat-card progress"><div class="num">${counts.progress}</div><div class="lbl">En progreso</div></div>
+    <div class="stat-card review"><div class="num">${counts.review}</div><div class="lbl">En revisión</div></div>
+    <div class="stat-card done"><div class="num">${counts.done}</div><div class="lbl">Completadas</div></div>
+    <div class="stat-card global">
+      <div class="num">${globalPct}%</div><div class="lbl">Avance global</div>
+      <div class="progress-track"><div class="progress-fill" style="width:${globalPct}%"></div></div>
+    </div>
+  `;
+}
+
+function renderBoard(){
+  if(!currentProjectId) return;
+  renderStats();
+  const tasks = filteredTasks();
+  const container = document.getElementById('boardColumns');
+  container.innerHTML='';
+  COLUMN_DEFS.forEach(col=>{
+    const colTasks = tasks.filter(t=>t.status===col.key);
+    const allInCol = currentProject().tasks.filter(t=>t.status===col.key);
+    const pct = allInCol.length ? Math.round(allInCol.reduce((s,t)=>s+checklistProgress(t),0)/allInCol.length) : 0;
+    const colEl = document.createElement('div');
+    colEl.className='column';
+    colEl.style.setProperty('--col-color', col.color);
+    colEl.ondragover = (e)=>{ e.preventDefault(); colEl.classList.add('dragover'); };
+    colEl.ondragleave = ()=> colEl.classList.remove('dragover');
+    colEl.ondrop = (e)=>{ e.preventDefault(); colEl.classList.remove('dragover'); const taskId = e.dataTransfer.getData('text/plain'); moveTask(taskId, col.key); };
+    colEl.innerHTML = `
+      <div class="column-head">
+        <div class="column-title"><span class="column-dot"></span>${col.label}</div>
+        <span class="column-count">${colTasks.length}</span>
+      </div>
+      <div class="column-progress">Avance de columna: ${pct}%</div>
+      <div class="column-progress-track"><div class="column-progress-fill" style="width:${pct}%"></div></div>
+      <div class="cards-holder"></div>
+      <button class="add-card-btn" onclick="openTaskForm(null,'${col.key}')">+ Añadir tarjeta</button>
+    `;
+    const holder = colEl.querySelector('.cards-holder');
+    if(colTasks.length===0){
+      holder.innerHTML = `<div class="empty-col">Sin tarjetas</div>`;
+    } else {
+      colTasks.forEach(t=> holder.appendChild(renderCard(t,col)));
+    }
+    container.appendChild(colEl);
+  });
+}
+
+function renderCard(task,col){
+  const el = document.createElement('div');
+  el.className='card';
+  el.style.setProperty('--col-color', col.color);
+  el.draggable = true;
+  el.ondragstart = (e)=>{ e.dataTransfer.setData('text/plain', task.id); el.classList.add('dragging'); };
+  el.ondragend = ()=> el.classList.remove('dragging');
+  el.onclick = ()=> openTaskModal(task.id);
+  const pct = checklistProgress(task);
+  el.innerHTML = `
+    <div class="card-top">
+      <span class="card-code">${task.code}</span>
+    </div>
+    <div class="card-title">${escapeHtml(task.title)}</div>
+    <div class="card-desc">${escapeHtml(task.description)}</div>
+    <div class="card-tags">${task.tags.map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>
+    <div class="card-meta-row">
+      <span>${escapeHtml(task.sprint)}</span>
+      <div class="card-avatars">${task.responsables.map(r=>`<span class="avatar" title="${escapeHtml(r)}">${initials(r)}</span>`).join('')}</div>
+    </div>
+    <div class="card-progress-track"><div class="card-progress-fill" style="width:${pct}%"></div></div>
+    <div class="card-progress-label">${pct}% (${task.checklist.filter(c=>c.done).length}/${task.checklist.length})</div>
+  `;
+  return el;
+}
+function initials(name){
+  return name.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
+}
+
+function moveTask(taskId, newStatus){
+  const task = getTask(taskId);
+  if(!task || task.status===newStatus) return;
+  const oldStatus = task.status;
+  const p = currentProject();
+  if(newStatus==='done'){
+    task.checklist.forEach(c=>c.done=true);
+  } else if(oldStatus==='done' && newStatus!=='done'){
+    // al sacarla de "Hecho" se permite volver a editar el progreso (no se desmarca automáticamente)
+  }
+  task.status = newStatus;
+  const colLabel = COLUMN_DEFS.find(c=>c.key===newStatus).label;
+  logActivity(p, '➜', `"${task.title}" (${task.code}) se movió a ${colLabel}`);
+  save();
+  renderBoard();
+  renderActivity();
+}
+
+/* ---------------- TASK DETAIL MODAL ---------------- */
+function openTaskModal(taskId){
+  currentTaskId = taskId;
+  const task = getTask(taskId);
+  document.getElementById('modalCode').textContent = task.code;
+  document.getElementById('modalTitle').textContent = task.title;
+  document.getElementById('modalDesc').textContent = task.description;
+  document.getElementById('modalStory').textContent = task.story || '—';
+  document.getElementById('modalSprint').textContent = task.sprint;
+  document.getElementById('modalResp').textContent = task.responsables.join(', ');
+  document.getElementById('modalTags').innerHTML = task.tags.map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('');
+
+  const statusRow = document.getElementById('modalStatusRow');
+  statusRow.innerHTML = COLUMN_DEFS.map(c=>`<button class="status-pill ${task.status===c.key?'active':''}" data-status="${c.key}" onclick="setTaskStatus('${c.key}')">${c.label}</button>`).join('');
+
+  renderModalChecklist();
+  document.getElementById('taskModalOverlay').classList.remove('hidden');
+}
+
+function renderModalChecklist(){
+  const task = getTask(currentTaskId);
+  const pct = checklistProgress(task);
+  document.getElementById('modalProgressFill').style.width = pct+'%';
+  document.getElementById('modalProgressText').textContent = pct+'%';
+  document.getElementById('modalChecklistCount').textContent = `${task.checklist.filter(c=>c.done).length}/${task.checklist.length} completadas`;
+  const wrap = document.getElementById('modalChecklist');
+  wrap.innerHTML='';
+  task.checklist.forEach(item=>{
+    const row = document.createElement('div');
+    row.className = 'checklist-item'+(item.done?' done':'');
+    row.innerHTML = `<input type="checkbox" ${item.done?'checked':''} onchange="toggleChecklistItem('${item.id}')"><span>${escapeHtml(item.text)}</span>`;
+    wrap.appendChild(row);
+  });
+}
+
+function toggleChecklistItem(itemId){
+  const task = getTask(currentTaskId);
+  const item = task.checklist.find(c=>c.id===itemId);
+  item.done = !item.done;
+  const p = currentProject();
+  if(item.done) logActivity(p,'✔',`Se completó "${item.text}" en ${task.code}`);
+  const allDone = task.checklist.every(c=>c.done);
+  if(allDone && task.status!=='done'){
+    task.status='done';
+    logActivity(p,'✔',`Checklist completado — "${task.title}" pasó a Hecho`);
+  }
+  save();
+  renderModalChecklist();
+  renderBoard();
+  renderActivity();
+  // refresh status pills
+  document.querySelectorAll('.status-pill').forEach(b=>b.classList.toggle('active', b.dataset.status===task.status));
+}
+
+function setTaskStatus(status){
+  moveTask(currentTaskId, status);
+  const task = getTask(currentTaskId);
+  document.querySelectorAll('.status-pill').forEach(b=>b.classList.toggle('active', b.dataset.status===task.status));
+  renderModalChecklist();
+}
+
+function deleteCurrentTask(){
+  if(!confirm('¿Eliminar esta tarjeta permanentemente?')) return;
+  const task = getTask(currentTaskId);
+  const p = currentProject();
+  logActivity(p,'🗑',`Se eliminó la tarjeta "${task.title}" (${task.code})`);
+  p.tasks = p.tasks.filter(t=>t.id!==currentTaskId);
+  save();
+  closeModal('taskModalOverlay');
+  populateSprintFilter();
+  renderBoard();
+  renderActivity();
+}
+
+/* ---------------- TASK FORM (create) ---------------- */
+function openTaskForm(taskId, defaultStatus){
+  editingTaskId = taskId || null;
+  editingTaskDefaultStatus = defaultStatus || 'todo';
+  document.getElementById('taskFormTitle').textContent = 'Añadir tarjeta';
+  document.getElementById('ftTitle').value='';
+  document.getElementById('ftDesc').value='';
+  document.getElementById('ftSprint').value='';
+  document.getElementById('ftTag').value='';
+  document.getElementById('ftResp').value='';
+  document.getElementById('ftStory').value='';
+  document.getElementById('ftChecklist').value='';
+  document.getElementById('taskFormOverlay').classList.remove('hidden');
+}
+let editingTaskDefaultStatus = 'todo';
+
+function saveTaskForm(){
+  const title = document.getElementById('ftTitle').value.trim();
+  if(!title){ alert('El título es obligatorio.'); return; }
+  const desc = document.getElementById('ftDesc').value.trim();
+  const sprint = document.getElementById('ftSprint').value.trim() || 'Sin sprint';
+  const tag = document.getElementById('ftTag').value.trim();
+  const resp = document.getElementById('ftResp').value.split(',').map(s=>s.trim()).filter(Boolean);
+  const story = document.getElementById('ftStory').value.trim();
+  const checklistLines = document.getElementById('ftChecklist').value.split('\n').map(s=>s.trim()).filter(Boolean);
+
+  const p = currentProject();
+  const code = 'TSK-' + String(p.tasks.length+1).padStart(2,'0');
+  const task = {
+    id: uid('task'), code, title, description: desc, sprint,
+    story, responsables: resp.length?resp:['Sin asignar'], tags: tag?[tag]:[],
+    checklist: checklistLines.map(text=>({id:uid('chk'), text, done:false})),
+    status: editingTaskDefaultStatus
+  };
+  p.tasks.push(task);
+  logActivity(p,'✚',`Se creó la tarjeta "${task.title}" (${task.code})`);
+  save();
+  closeModal('taskFormOverlay');
+  populateSprintFilter();
+  renderBoard();
+  renderActivity();
+}
+
+/* ---------------- ACTIVITY PANEL ---------------- */
+function toggleActivity(){
+  document.getElementById('activityPanel').classList.toggle('open');
+}
+function renderActivity(){
+  const p = currentProject();
+  const list = document.getElementById('activityList');
+  if(!p){ list.innerHTML=''; return; }
+  if(p.activity.length===0){ list.innerHTML = `<div class="empty-state">Sin actividad aún</div>`; return; }
+  list.innerHTML = p.activity.map(a=>`
+    <div class="activity-item"><span class="act-icon">${a.icon}</span><span class="act-title">${escapeHtml(a.text)}</span><div class="act-time">${a.time}</div></div>
+  `).join('');
+}
+
+/* ---------------- INDICATORS PANEL ---------------- */
+function toggleIndicators(){
+  const panel = document.getElementById('indicatorsPanel');
+  panel.classList.toggle('hidden');
+  if(!panel.classList.contains('hidden')) renderIndicatorsTable();
+}
+function renderIndicatorsTable(){
+  const tbody = document.getElementById('indTableBody');
+  tbody.innerHTML = INDICATORS_TABLE.map(i=>`
+    <tr>
+      <td>${i.area}</td>
+      <td>${i.indicador}</td>
+      <td style="color:var(--text-dim);font-size:11.5px;">${i.formula}</td>
+      <td><span class="meta-badge">${i.meta}</span></td>
+      <td>${i.resp}</td>
+    </tr>
+  `).join('');
+}
+
+/* ---------------- MODAL HELPERS ---------------- */
+function closeModal(id){ document.getElementById(id).classList.add('hidden'); }
+function closeModalOnOverlay(e,id){ if(e.target.id===id) closeModal(id); }
+
+/* ---------------- EXCEL EXPORT ---------------- */
+function exportExcel(){
+  const p = currentProject();
+  const wb = XLSX.utils.book_new();
+
+  // Hoja 1: Resumen del proyecto
+  const total = p.tasks.length;
+  const done = p.tasks.filter(t=>t.status==='done').length;
+  const globalPct = total ? Math.round(p.tasks.reduce((s,t)=>s+checklistProgress(t),0)/total) : 0;
+  const resumen = [
+    ['Proyecto', p.name],
+    ['Subtítulo', p.subtitle],
+    ['Miembros', p.members.join(', ')],
+    ['Total de tareas', total],
+    ['Tareas completadas', done],
+    ['Avance global (%)', globalPct],
+    ['Fecha de exportación', nowStr()],
+  ];
+  const wsResumen = XLSX.utils.aoa_to_sheet(resumen);
+  wsResumen['!cols'] = [{wch:22},{wch:60}];
+  XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen del proyecto');
+
+  // Hoja 2: Tablero completo
+  const boardHeader = ['Código','Título','Descripción','Estado','Sprint','Responsables','Etiquetas','Progreso (%)'];
+  const boardRows = p.tasks.map(t=>[t.code,t.title,t.description,COLUMN_DEFS.find(c=>c.key===t.status).label,t.sprint,t.responsables.join(', '),t.tags.join(', '),checklistProgress(t)]);
+  const wsBoard = XLSX.utils.aoa_to_sheet([boardHeader,...boardRows]);
+  wsBoard['!cols'] = [{wch:10},{wch:32},{wch:45},{wch:14},{wch:22},{wch:26},{wch:16},{wch:12}];
+  XLSX.utils.book_append_sheet(wb, wsBoard, 'Tablero completo');
+
+  // Hoja 3: Checklist detallado
+  const checkHeader = ['Código tarjeta','Título tarjeta','Subtarea','Completada'];
+  const checkRows = [];
+  p.tasks.forEach(t=> t.checklist.forEach(c=> checkRows.push([t.code,t.title,c.text,c.done?'Sí':'No'])));
+  const wsCheck = XLSX.utils.aoa_to_sheet([checkHeader,...checkRows]);
+  wsCheck['!cols'] = [{wch:12},{wch:32},{wch:50},{wch:12}];
+  XLSX.utils.book_append_sheet(wb, wsCheck, 'Checklist detallado');
+
+  // Hoja 4: Avance por sprint
+  const sprints = [...new Set(p.tasks.map(t=>t.sprint))];
+  const sprintHeader = ['Sprint','Total tareas','Completadas','Avance promedio (%)'];
+  const sprintRows = sprints.map(s=>{
+    const ts = p.tasks.filter(t=>t.sprint===s);
+    const d = ts.filter(t=>t.status==='done').length;
+    const avg = ts.length ? Math.round(ts.reduce((sum,t)=>sum+checklistProgress(t),0)/ts.length) : 0;
+    return [s, ts.length, d, avg];
+  });
+  const wsSprint = XLSX.utils.aoa_to_sheet([sprintHeader,...sprintRows]);
+  wsSprint['!cols'] = [{wch:30},{wch:14},{wch:14},{wch:18}];
+  XLSX.utils.book_append_sheet(wb, wsSprint, 'Avance por sprint');
+
+  // Hoja 5: Historial de actividad
+  const actHeader = ['Fecha/Hora','Evento'];
+  const actRows = p.activity.map(a=>[a.time, a.text]);
+  const wsAct = XLSX.utils.aoa_to_sheet([actHeader,...actRows]);
+  wsAct['!cols'] = [{wch:20},{wch:60}];
+  XLSX.utils.book_append_sheet(wb, wsAct, 'Historial de actividad');
+
+  // Hoja 6: Indicadores de desempeño (Tabla 1 del documento)
+  const indHeader = ['Área','Indicador','Fórmula','Meta','Responsable del seguimiento'];
+  const indRows = INDICATORS_TABLE.map(i=>[i.area,i.indicador,i.formula,i.meta,i.resp]);
+  const wsInd = XLSX.utils.aoa_to_sheet([indHeader,...indRows]);
+  wsInd['!cols'] = [{wch:16},{wch:36},{wch:46},{wch:12},{wch:24}];
+  XLSX.utils.book_append_sheet(wb, wsInd, 'Indicadores de desempeño');
+
+  const filename = `KanbanOS_${p.name.replace(/[^a-zA-Z0-9]+/g,'_').slice(0,40)}.xlsx`;
+  XLSX.writeFile(wb, filename);
+}
+
+/* ---------------- INIT ---------------- */
+renderProjects();
+</script>
+</body>
+</html>
